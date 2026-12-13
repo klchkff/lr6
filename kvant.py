@@ -215,7 +215,33 @@ def decode(code: bytes, pc: int):
     decode(bytes([0x2B, 0, 8, 1]), 0)      ->  ('CALL', [8, 1], 4)
     """
     # TODO 2.1  Не забудьте: i32 — со знаком (int.from_bytes(..., 'big', signed=True)).
-    raise NotImplementedError('Глава 2: decode')
+    # Получаем код операции
+    opcode = code[pc]
+
+    # Проверяем существование команды
+    if opcode not in OPCODES:
+        return None
+
+    # Получаем название команды и формат операндов
+    name, form = OPCODES[opcode]
+
+    # Переходим к первому операнду
+    p = pc + 1
+    args = []
+
+    # Читаем каждый операнд
+    for t in form:
+        size = OPERAND_SIZE[t]
+
+        if p + size > len(code):
+            return None
+
+        chunk = code[p:p + size]
+        value = int.from_bytes(chunk, 'big', signed=(t == 'i'))
+        args.append(value)
+        p += size
+
+    return name, args, p
 
 
 def disassemble(cart: Cartridge) -> str:
