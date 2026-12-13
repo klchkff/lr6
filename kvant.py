@@ -256,7 +256,66 @@ def disassemble(cart: Cartridge) -> str:
     Неизвестный байт печатается как  ??      0x40  и разбор идёт дальше со следующего байта.
     """
     # TODO 2.2  Сделайте два прохода: сначала соберите адреса меток, потом печатайте.
-    raise NotImplementedError('Глава 2: disassemble')
+    # Первый проход
+    code = cart.code
+    labels = {cart.entry}
+    commands = []
+    pc = 0
+
+    while pc < len(code):
+        result = decode(code, pc)
+
+        if result is None:
+            commands.append((pc, '??', '', []))
+            pc += 1
+            continue
+
+        name, args, next_pc = result
+        form = OPCODES[code[pc]][1]
+        commands.append((pc, name, form, args))
+
+        for t, value in zip(form, args):
+            if t == 'a':
+                labels.add(value)
+
+        pc = next_pc
+
+    # Второй проход
+    lines = []
+
+    for pc, name, form, args in commands:
+
+        # Добавляем метку
+        if pc in labels:
+            label = f'L_{pc:04X}:'
+
+            if pc == cart.entry:
+                label += '    ; точка входа'
+
+            lines.append(label)
+
+        # Формируем операнды
+        operands = []
+
+        if name == '??':
+            operands.append(f'0x{code[pc]:02X}')
+
+        for t, value in zip(form, args):
+            if t == 'a':
+                operands.append(f'L_{value:04X}')
+            else:
+                operands.append(str(value))
+
+        # Формируем строку команды
+        line = f'  {pc:04X}  {name:<8}{", ".join(operands)}'
+
+        # Добавляем комментарий для вывода строк
+        if name == 'PRINTS' and args[0] < len(cart.consts):
+            line += f'    ; {cart.consts[args[0]]!r}'
+
+        lines.append(line.rstrip())
+
+    return '\n'.join(lines) + '\n' if lines else ''
 
 
 # ════════════════════════════════════════════════════════════════════════
