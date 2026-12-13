@@ -115,7 +115,67 @@ def load(data: bytes) -> Cartridge:
     """
     # TODO 1.2  Порядок полей: сигнатура, версия, владелец, тип, куча,
     #           глобальные, точка входа, пул строк, код, контрольная сумма.
-    raise NotImplementedError('Глава 1: load')
+    body = data[:-32]
+    digest = data[-32:]
+
+    r = Reader(body)
+
+    # Проверяем сигнатуру
+    if r.take(4) != b'KVNT':
+        raise LoadError('Неверная сигнатура картриджа')
+
+    # Проверяем контрольную сумму
+    if hashlib.sha256(body).digest() != digest:
+        raise LoadError('Контрольная сумма не совпадает')
+
+    # Читаем версию
+    version = (r.u8(), r.u8())
+
+    if version != (1, 0):
+        raise LoadError('Неподдерживаемая версия картриджа')
+
+    try:
+        # Читаем владельца
+        owner_length = r.u8()
+        owner = r.take(owner_length).decode('utf-8')
+
+        # Читаем параметры картриджа
+        kind = r.u8()
+
+        if kind not in (0, 1, 2):
+            raise LoadError('Неизвестный тип картриджа')
+
+        heap = r.u16()
+        nglobals = r.u8()
+        entry = r.u16()
+
+        # Читаем строки
+        count = r.u16()
+        consts = []
+
+        for _ in range(count):
+            length = r.u16()
+            text = r.take(length).decode('utf-8')
+            consts.append(text)
+
+    except UnicodeDecodeError as error:
+        raise LoadError('Неверная кодировка UTF-8') from error
+
+    # Читаем код программы
+    code_length = r.u32()
+    code = r.take(code_length)
+
+    # Собираем объект картриджа
+    return Cartridge(
+        owner=owner,
+        kind=kind,
+        heap=heap,
+        nglobals=nglobals,
+        entry=entry,
+        consts=consts,
+        code=code,
+        version=version
+    )
 
 
 # ════════════════════════════════════════════════════════════════════════
