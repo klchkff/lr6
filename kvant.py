@@ -26,6 +26,8 @@ import os
 import sys
 import time
 from dataclasses import dataclass, field
+import matplotlib.pyplot as plt
+
 
 # Чтобы русские буквы нормально печатались в консоли Windows.
 try:
@@ -436,6 +438,13 @@ class Heap:
             raise VMError('недопустимый размер массива')
 
             # TODO 6.3 — сборка мусора
+        required = n + 1
+
+        if not self.no_limit and self.used + required > self.capacity:
+            self.collect(vm)
+
+            if self.used + required > self.capacity:
+                raise VMError('OUT OF MEMORY')
 
         obj = HeapObject(n, fill)
 
@@ -457,7 +466,40 @@ class Heap:
         #           3) очистка: непомеченные -> alive = False, вернуть их слоты,
         #              помеченным снять пометку
         #           4) запись в log (vm.steps, used, 'gc_after')
-        raise NotImplementedError('Глава 6: Heap.collect')
+        self.gc_count += 1
+        self.log.append((vm.steps, self.used, 'gc_before'))
+
+        # Этап 1. Пометка
+        todo = [v for v in vm.roots()
+                if isinstance(v, HeapObject)]
+
+        while todo:
+            obj = todo.pop()
+
+            if obj.marked:
+                continue
+
+            obj.marked = True
+
+            for value in obj.items:
+                if isinstance(value, HeapObject):
+                    todo.append(value)
+
+        # Этап 2. Очистка
+        survivors = []
+
+        for obj in self.objects:
+            if obj.marked:
+                obj.marked = False
+                survivors.append(obj)
+
+            else:
+                obj.alive = False
+                self.used -= len(obj.items) + 1
+                self.freed += 1
+
+        self.objects = survivors
+        self.log.append((vm.steps, self.used, 'gc_after'))
 
 
 # ════════════════════════════════════════════════════════════════════════
@@ -887,7 +929,12 @@ class VM:
         """Все значения, с которых сборщик начинает обход:
         стек операндов, локальные ВСЕХ кадров, глобальные."""
         # TODO 6.1  Удобно сделать генератором:  yield from self.stack  и т. д.
-        raise NotImplementedError('Глава 6: VM.roots')
+        yield from self.stack
+
+        for frame in self.frames:
+            yield from frame.locals
+
+        yield from self.globals
 
 
 def _short(v):
@@ -926,7 +973,40 @@ def save_png(screen, path, scale=10):
 def plot_heap(log, capacity, path):
     """График занятости кучи (глава 6). По горизонтали — номер команды, по вертикали — used."""
     # TODO 6.4  matplotlib: точки из log, линия ёмкости (axhline), моменты сборок.
-    print('(график кучи ещё не написан — глава 6)')
+    steps = []
+    used = []
+
+    gc_steps = []
+    gc_used = []
+
+    for step, slots, event in log:
+        steps.append(step)
+        used.append(slots)
+
+        if event == 'gc_after':
+            gc_steps.append(step)
+            gc_used.append(slots)
+
+    plt.figure(figsize=(12, 6))
+
+    plt.step(steps, used, where='post',
+             color='blue', label='Занятость кучи')
+
+    plt.axhline(y=capacity, color='red',
+                linestyle='--', label='Ёмкость кучи')
+
+    plt.scatter(gc_steps, gc_used, color='orange',
+                label='После сборки мусора', zorder=3)
+
+    plt.title('Занятость кучи')
+    plt.xlabel('Номер команды')
+    plt.ylabel('Занято слотов')
+
+    plt.grid(True)
+    plt.legend()
+
+    plt.savefig(path)
+    plt.close()
 
 
 BENCH_EXPECTED = 'БЕНЧМАРК: КОЛЛАЦ, N = 5000\nЛУЧШЕЕ n = 3711, ДЛИНА = 237\nСУММА ДЛИН = 387940\n'
